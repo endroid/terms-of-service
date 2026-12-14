@@ -41,7 +41,7 @@ jobs:
           token: ${{ secrets.ANDROID_DEV_READ_TOKEN }}
           path: android-dev
           persist-credentials: false
-          sparse-checkout: apps/*/play/terms-of-service.html
+          sparse-checkout: apps/*/*/play/terms-of-service.html
           sparse-checkout-cone-mode: false
 
       - name: Sync terms to the repository root
@@ -49,14 +49,21 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          for terms in ../android-dev/apps/*/play/terms-of-service.html; do
-            game="${terms#../android-dev/apps/}"
-            game="${game%%/*}"
+          pages=(../android-dev/apps/*/*/play/terms-of-service.html)
+          if (( ${#pages[@]} == 0 )); then
+            echo '::error::No terms of service found. Keeping published pages.'
+            exit 1
+          fi
+          declare -A published=()
+          for terms in "${pages[@]}"; do
+            game=$(basename "${terms%/play/terms-of-service.html}")
+            [[ ! -v published[$game] ]] || { echo "::error::Duplicate app: $game"; exit 1; }
+            published[$game]=1
             cp -- "$terms" "$game.html"
           done
           for terms in *.html; do
             game="${terms%.html}"
-            if [[ ! -f "../android-dev/apps/$game/play/terms-of-service.html" ]]; then
+            if [[ ! -v published[$game] ]]; then
               rm -- "$terms"
             fi
           done
